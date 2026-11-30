@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/Next.js-App%20Router-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js" />
   <img src="https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 16 + pgvector" />
   <img src="https://img.shields.io/badge/Orchestration-LangGraph-1C3C3C?style=flat-square" alt="LangGraph" />
-  <img src="https://img.shields.io/badge/Stage-S4%20%2F%20M1%20Ready-6366F1?style=flat-square" alt="Stage S4/M1" />
+  <img src="https://img.shields.io/badge/Stage-M1--M2%20%2B%20Studio%20%2B%20Docker%20Ready-6366F1?style=flat-square" alt="Stage M1-M2 + Studio + Docker Ready" />
 </p>
 
 ---
@@ -74,7 +74,7 @@ flowchart LR
     PyGraph -->|"Proxied LLM / Flux / VLM"| Gateway["Go AIGC Gateway (Circuit Breaker & Ledger)"]
     Gateway --> PG
     Gateway --> Providers["External LLM & Flux APIs"]
-    PyGraph --> OSS["MinIO / Object Storage"]
+    PyGraph --> OSS["RustFS / S3-Compatible Storage"]
     Gateway -.->|"Trace & Cost"| Obs["Langfuse + OpenTelemetry"]
 ```
 
@@ -93,6 +93,33 @@ EchoCanvas/
 ├── deploy/                   # Docker Compose definitions & PostgreSQL DDL migrations
 ├── docs/                     # Project Charter, PRD, TDD/RFC & static visual assets
 └── .workflow/                # Git-native multi-agent state, task DAG, handoffs & gate CLI
+```
+
+---
+
+## Quick Start
+
+### Option A: One-Click Full-Stack Docker Compose (Recommended)
+
+```bash
+# 1. Copy environment template and fill LLM_PRIMARY_API_KEY / VISION_PRIMARY_API_KEY
+cp .env.example .env
+
+# 2. Build and launch all 7 containers (PG16 + pgvector, Redis 7, RustFS, py-agent, go-gateway, web)
+docker compose -f deploy/docker-compose.full.yml --env-file .env up -d --build --wait
+
+# 3. Verify services
+#   - Studio UI      : http://localhost:3000
+#   - Go Gateway     : http://localhost:8080/healthz
+#   - Python Sidecar : http://localhost:8001/healthz
+#   - RustFS Console : http://localhost:9001
+```
+
+### Option B: Infrastructure in Docker + Local Dev Processes
+
+```bash
+docker compose -f deploy/docker-compose.yml --env-file .env up -d --wait
+# See deploy/README.md for running Go Gateway, Python Sidecar, and Next.js locally.
 ```
 
 ---
@@ -125,10 +152,10 @@ python .workflow/scripts/workflow.py verify-gate S3
 * [x] **S1 — Project Charter & Architecture Alignment** ([docs/01-CHARTER.md](./docs/01-CHARTER.md))
 * [x] **S2 — Product Requirements & HITL Interaction Design** ([docs/02-PRD.md](./docs/02-PRD.md))
 * [x] **S3 — Technical Design, DDL & API Contracts** ([docs/03-TDD.md](./docs/03-TDD.md))
-* [ ] **M1 — Go Control Plane, PostgreSQL 16 Schema & AIGC Gateway** (`T-M1-01` ~ `T-M1-04`)
-* [ ] **M2 — Python LangGraph Sidecar & Layered Memory Engine** (`T-M2-01` ~ `T-M2-04`)
-* [ ] **M3 — Flux + IP-Adapter Pipeline, VLM QA & Eval Benchmark** (`T-M3-01` ~ `T-M3-03`)
-* [ ] **M4 — Next.js Studio UI, Deployment & Public Release Audit** (`T-M4-01` ~ `T-M4-02`)
+* [x] **M1 — Go Control Plane, PostgreSQL 16 Schema & AIGC Gateway** (`T-M1-01` ~ `T-M1-04`)
+* [x] **M2 — Python LangGraph Sidecar & Layered Memory Engine** (`T-M2-01` ~ `T-M2-04`)
+* [ ] **M3 — Flux + IP-Adapter Pipeline, VLM QA & Eval Benchmark** (`T-M3-01` ~ `T-M3-02` done; `T-M3-03` 15-story suite ready, awaiting live Vision API run)
+* [ ] **M4 — Next.js Studio UI, Full-Stack Docker Deployment & Public Release Audit** (`T-M4-01` & 7-container Compose ready; Showcase GIF & final Eval report pending live Vision API run)
 
 ---
 

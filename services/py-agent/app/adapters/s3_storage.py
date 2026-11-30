@@ -59,12 +59,19 @@ class S3StorageAdapter:
         region: str = "us-east-1",
         use_ssl: bool = False,
         presign_expires_sec: int = 3600,
+        public_endpoint: str = "",
         s3_client: Any = None,
     ) -> None:
         self.endpoint_url = _normalize_endpoint_url(endpoint, use_ssl)
+        normalized_public = _normalize_endpoint_url(public_endpoint, use_ssl)
+        self.public_endpoint_url = normalized_public or self.endpoint_url
         self.bucket = bucket.strip()
         self.region = region.strip() or "us-east-1"
         self.presign_expires_sec = max(60, int(presign_expires_sec))
+        s3_cfg = Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+        )
         self.client = s3_client or boto3.client(
             "s3",
             endpoint_url=self.endpoint_url,
@@ -72,11 +79,21 @@ class S3StorageAdapter:
             aws_access_key_id=access_key,
             aws_secret_access_key=secret_key,
             use_ssl=use_ssl,
-            config=Config(
-                signature_version="s3v4",
-                s3={"addressing_style": "path"},
-            ),
+            config=s3_cfg,
         )
+        if s3_client is None and self.public_endpoint_url != self.endpoint_url:
+            public_ssl = self.public_endpoint_url.startswith("https://")
+            self.presign_client = boto3.client(
+                "s3",
+                endpoint_url=self.public_endpoint_url,
+                region_name=self.region,
+                aws_access_key_id=access_key,
+                aws_secret_access_key=secret_key,
+                use_ssl=public_ssl,
+                config=s3_cfg,
+            )
+        else:
+            self.presign_client = self.client
 
     def ensure_bucket_exists(self) -> None:
         """Verify target bucket exists or create it idempotently."""
@@ -115,11 +132,18 @@ class S3StorageAdapter:
     def generate_presigned_url(self, object_key: str, expires_in: int | None = None) -> str:
         """Generate temporary read-only presigned GET URL for private S3 object."""
         ttl = expires_in if expires_in is not None else self.presign_expires_sec
-        return self.client.generate_presigned_url(
+        return self.presign_client.generate_presigned_url(
             "get_object",
             Params={"Bucket": self.bucket, "Key": object_key},
             ExpiresIn=ttl,
         )
+
+    def get_object_bytes(self, object_key: str) -> tuple[bytes, str]:
+        """Download raw object bytes directly via internal S3 endpoint (Docker/VPC safe)."""
+        resp = self.client.get_object(Bucket=self.bucket, Key=object_key)
+        body = resp["Body"].read()
+        content_type = str(resp.get("ContentType") or "image/png").split(";")[0].strip() or "image/png"
+        return body, content_type
 
     def delete_object(self, object_key: str) -> None:
         """Delete an object by key (primarily for lifecycle cleanup and tests)."""

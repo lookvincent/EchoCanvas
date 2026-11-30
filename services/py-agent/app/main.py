@@ -69,6 +69,7 @@ def create_app(
             region=resolved_settings.s3_region,
             use_ssl=resolved_settings.s3_use_ssl,
             presign_expires_sec=resolved_settings.s3_presign_expires_sec,
+            public_endpoint=resolved_settings.s3_public_endpoint,
         )
 
     active_vision = vision_adapter or VisionAdapter(
@@ -88,6 +89,7 @@ def create_app(
         max_retries=resolved_settings.vlm_max_retries,
         vlm_model=resolved_settings.vlm_model,
         trace_recorder=active_tracer,
+        s3_storage=active_s3,
     )
 
     @asynccontextmanager

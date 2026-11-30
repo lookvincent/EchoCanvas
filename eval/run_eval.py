@@ -276,8 +276,24 @@ def run_live_eval(limit: int, go_url: str, py_url: str, internal_token: str) -> 
                         },
                     )
                     img_r.raise_for_status()
-                    d = img_r.json().get("data", [{}])[0]
-                    baseline_imgs.append(d.get("url", ""))
+                    payload_img = img_r.json()
+                    img_ref = ""
+                    if isinstance(payload_img.get("data"), list) and payload_img["data"]:
+                        d = payload_img["data"][0]
+                        img_ref = d.get("url") or (
+                            f"data:image/png;base64,{d['b64_json']}" if d.get("b64_json") else ""
+                        )
+                    elif isinstance(payload_img.get("images"), list) and payload_img["images"]:
+                        first_img = payload_img["images"][0]
+                        if isinstance(first_img, dict):
+                            img_ref = first_img.get("url") or (
+                                f"data:image/png;base64,{first_img['b64_json']}"
+                                if first_img.get("b64_json")
+                                else ""
+                            )
+                        elif isinstance(first_img, str):
+                            img_ref = first_img
+                    baseline_imgs.append(img_ref)
 
                 # 3. Call VLM-as-a-Judge comparator
                 judge_r = client.post(

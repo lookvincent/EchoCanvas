@@ -1,0 +1,109 @@
+include:
+  - docker-compose.yml
+
+services:
+  py-agent:
+    build:
+      context: ../services/py-agent
+      dockerfile: Dockerfile
+    container_name: echocanvas-py-agent
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: "postgres://${POSTGRES_USER:-echocanvas}:${POSTGRES_PASSWORD:-changeme_local_pg_password}@postgres:5432/${POSTGRES_DB:-echocanvas}?sslmode=disable"
+      GO_GATEWAY_INTERNAL_PROXY_URL: "http://go-gateway:8080/proxy/v1"
+      INTERNAL_AUTH_TOKEN: "${INTERNAL_AUTH_TOKEN:-replace_with_random_internal_token}"
+      PY_SIDECAR_PORT: "8001"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      LLM_PRIMARY_MODEL: "${LLM_PRIMARY_MODEL:-deepseek-chat}"
+      VISION_PRIMARY_MODEL: "${VISION_PRIMARY_MODEL:-black-forest-labs/FLUX.1-dev}"
+      VLM_JUDGE_MODEL: "${VLM_JUDGE_MODEL:-gpt-4o-mini}"
+      VLM_PASS_THRESHOLD: "${VLM_PASS_THRESHOLD:-7.0}"
+      VLM_MAX_RETRIES: "${VLM_MAX_RETRIES:-2}"
+      S3_ENDPOINT: "rustfs:9000"
+      S3_PUBLIC_ENDPOINT: "${S3_PUBLIC_ENDPOINT:-http://localhost:9000}"
+      S3_REGION: "${S3_REGION:-us-east-1}"
+      S3_ACCESS_KEY: "${S3_ACCESS_KEY:-rustfsadmin}"
+      S3_SECRET_KEY: "${S3_SECRET_KEY:-rustfsadmin_changeme}"
+      S3_BUCKET: "${S3_BUCKET:-echocanvas-media}"
+      S3_USE_SSL: "${S3_USE_SSL:-false}"
+      LANGFUSE_HOST: "${LANGFUSE_HOST:-https://cloud.langfuse.com}"
+      LANGFUSE_PUBLIC_KEY: "${LANGFUSE_PUBLIC_KEY:-}"
+      LANGFUSE_SECRET_KEY: "${LANGFUSE_SECRET_KEY:-}"
+    ports:
+      - "${PY_SIDECAR_PORT:-8001}:8001"
+    networks:
+      - echocanvas-net
+
+  go-gateway:
+    build:
+      context: ../services/go-gateway
+      dockerfile: Dockerfile
+    container_name: echocanvas-go-gateway
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      py-agent:
+        condition: service_healthy
+    environment:
+      GO_GATEWAY_PORT: "8080"
+      GIN_MODE: "${GIN_MODE:-release}"
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-echocanvas}:${POSTGRES_PASSWORD:-changeme_local_pg_password}@postgres:5432/${POSTGRES_DB:-echocanvas}?sslmode=disable"
+      REDIS_ADDR: "redis:6379"
+      PY_SIDECAR_URL: "http://py-agent:8001"
+      CORS_ALLOW_ORIGINS: "${CORS_ALLOW_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}"
+      INTERNAL_AUTH_TOKEN: "${INTERNAL_AUTH_TOKEN:-replace_with_random_internal_token}"
+      S3_ENDPOINT: "rustfs:9000"
+      S3_REGION: "${S3_REGION:-us-east-1}"
+      S3_BUCKET: "${S3_BUCKET:-echocanvas-media}"
+      S3_USE_SSL: "${S3_USE_SSL:-false}"
+      LLM_PRIMARY_PROVIDER: "${LLM_PRIMARY_PROVIDER:-deepseek}"
+      LLM_PRIMARY_BASE_URL: "${LLM_PRIMARY_BASE_URL:-https://api.deepseek.com/v1}"
+      LLM_PRIMARY_MODEL: "${LLM_PRIMARY_MODEL:-deepseek-chat}"
+      LLM_PRIMARY_API_KEY: "${LLM_PRIMARY_API_KEY:-}"
+      LLM_FALLBACK_PROVIDER: "${LLM_FALLBACK_PROVIDER:-openai_compat}"
+      LLM_FALLBACK_BASE_URL: "${LLM_FALLBACK_BASE_URL:-https://api.openai.com/v1}"
+      LLM_FALLBACK_MODEL: "${LLM_FALLBACK_MODEL:-gpt-4o-mini}"
+      LLM_FALLBACK_API_KEY: "${LLM_FALLBACK_API_KEY:-}"
+      VISION_PRIMARY_PROVIDER: "${VISION_PRIMARY_PROVIDER:-siliconflow}"
+      VISION_PRIMARY_BASE_URL: "${VISION_PRIMARY_BASE_URL:-https://api.siliconflow.cn/v1}"
+      VISION_PRIMARY_MODEL: "${VISION_PRIMARY_MODEL:-black-forest-labs/FLUX.1-dev}"
+      VISION_PRIMARY_API_KEY: "${VISION_PRIMARY_API_KEY:-}"
+      VISION_FALLBACK_PROVIDER: "${VISION_FALLBACK_PROVIDER:-fal}"
+      VISION_FALLBACK_BASE_URL: "${VISION_FALLBACK_BASE_URL:-https://fal.run}"
+      VISION_FALLBACK_MODEL: "${VISION_FALLBACK_MODEL:-fal-ai/flux/dev}"
+      VISION_FALLBACK_API_KEY: "${VISION_FALLBACK_API_KEY:-}"
+      VLM_JUDGE_MODEL: "${VLM_JUDGE_MODEL:-gpt-4o-mini}"
+    ports:
+      - "${GO_GATEWAY_PORT:-8080}:8080"
+    networks:
+      - echocanvas-net
+
+  web:
+    build:
+      context: ../apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: "${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080}"
+        GO_GATEWAY_URL: "http://go-gateway:8080"
+    container_name: echocanvas-web
+    restart: unless-stopped
+    depends_on:
+      go-gateway:
+        condition: service_healthy
+    environment:
+      GO_GATEWAY_URL: "http://go-gateway:8080"
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    networks:
+      - echocanvas-net

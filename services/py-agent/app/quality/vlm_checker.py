@@ -121,6 +121,7 @@ class VLMQualityChecker:
         max_retries: int = 2,
         vlm_model: str = "gpt-4o-mini",
         trace_recorder: TraceRecorder | None = None,
+        s3_storage: Any = None,
     ) -> None:
         self.gateway_client = gateway_client
         self.pass_threshold = float(pass_threshold)
@@ -128,6 +129,7 @@ class VLMQualityChecker:
         self.max_retries = min(max(0, int(max_retries)), 2)
         self.vlm_model = vlm_model
         self.trace_recorder = trace_recorder
+        self.s3_storage = s3_storage
 
     def _span(
         self,
@@ -157,6 +159,7 @@ class VLMQualityChecker:
         frame_id: str,
         trace_id: str,
         reference_image_url: str | None = None,
+        object_key: str | None = None,
     ) -> VLMCheckResult:
         """Inspect a rendered storyboard image against character traits and frame continuity."""
         locked_summary = json.dumps(
@@ -187,7 +190,17 @@ class VLMQualityChecker:
             '"missing_props": [...], "fix_hint": "..."}'
         )
 
-        resolved_image_url = _resolve_image_url_for_vlm(image_url)
+        resolved_image_url = ""
+        if object_key and self.s3_storage is not None:
+            try:
+                raw_bytes, mime = self.s3_storage.get_object_bytes(object_key)
+                if raw_bytes and len(raw_bytes) <= 3_000_000:
+                    b64 = base64.b64encode(raw_bytes).decode("ascii")
+                    resolved_image_url = f"data:{mime};base64,{b64}"
+            except Exception as exc:  # pragma: no cover - fallback to URL resolver
+                logger.debug("Direct S3 read failed for %s: %s", object_key, exc)
+        if not resolved_image_url:
+            resolved_image_url = _resolve_image_url_for_vlm(image_url)
         user_content: list[dict[str, Any]] = [
             {"type": "text", "text": instruction},
             {"type": "image_url", "image_url": {"url": resolved_image_url}},
@@ -265,6 +278,7 @@ class VLMQualityChecker:
                     frame_id=frame_id,
                     trace_id=trace_id,
                     reference_image_url=reference_image_url,
+                    object_key=object_key,
                 )
 
             if (

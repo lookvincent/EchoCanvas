@@ -44,9 +44,9 @@ flowchart LR
 | **S1 立项与可行性** | 确定产品定位、Go+Python 架构方向、30 天范围边界（MVP vs Stretch） | 确认技术方案无炫技冗余且成本可控 | **已完成** |
 | **S2 PRD 评审冻结** | 完成 `02-PRD.md` 文档，冻结 `FR-A~FR-G` 的 P0 需求清单与 3 个 HITL 交互规则 | 所有 P0 需求边界、异常场景与验收标准无歧义 | **已完成** |
 | **S3 TDD 技术评审** | 完成 `03-TDD.md` 文档，冻结 8 张 DDL 表结构、REST/SSE/内部 API 契约与 4 项 ADR | 接口契约、预算熔断策略与 Checkpointer 方案可指导编码 | **已完成** |
-| **S4 迭代研发联调** | 按 M1（Go 底座）→ M2（Python Sidecar）→ M3（视觉管线与质检）推进编码与联调 | Mock 集成测试全绿 + 真实端到端主链路跑通 | **当前阶段（待启动 M1）** |
-| **S5 QA 与 AI Eval** | 执行 Go/Python 单元测试、15 组剧本 Baseline vs EchoCanvas 对比 Eval | 生成真实 `latest_eval_report.md` 与成本基准数据 | 待执行 |
-| **S6 线上部署与公开发布** | Docker Compose 云端部署、开源级 README、Showcase 录制与公开发布安全审计 | 可访问线上 Demo + 真实 Eval 报告 + 密钥隐私审计全绿 | 待执行 |
+| **S4 迭代研发联调** | 按 M1（Go 底座）→ M2（Python Sidecar）→ M3（视觉管线与质检）推进编码与联调 | Mock 集成测试全绿 + 真实端到端主链路跑通 | **主体已完成（M1/M2/M3管线/M4工作台与Docker编排已落地）** |
+| **S5 QA 与 AI Eval** | 执行 Go/Python 单元测试、15 组剧本 Baseline vs EchoCanvas 对比 Eval | 生成真实 `latest_eval_report.md` 与成本基准数据 | **单测与 15 剧本框架就绪，待生图 Key 跑真实 Eval** |
+| **S6 线上部署与公开发布** | Docker Compose 云端部署、开源级 README、Showcase 录制与公开发布安全审计 | 可访问线上 Demo + 真实 Eval 报告 + 密钥隐私审计全绿 | **全栈 Docker Compose 与安全审计就绪，待补实图 Showcase** |
 
 ---
 

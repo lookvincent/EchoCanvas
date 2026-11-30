@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/Next.js-App%20Router-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js" />
   <img src="https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 16 + pgvector" />
   <img src="https://img.shields.io/badge/Orchestration-LangGraph-1C3C3C?style=flat-square" alt="LangGraph" />
-  <img src="https://img.shields.io/badge/Stage-S4%20%2F%20M1%20Ready-6366F1?style=flat-square" alt="Stage S4/M1" />
+  <img src="https://img.shields.io/badge/Stage-M1--M2%20%2B%20Studio%20%2B%20Docker%20Ready-6366F1?style=flat-square" alt="Stage M1-M2 + Studio + Docker Ready" />
 </p>
 
 ---
@@ -74,7 +74,7 @@ flowchart LR
     PyGraph -->|"代理调用 LLM / Flux / VLM"| Gateway["Go AIGC 网关 (熔断降级与成本账本)"]
     Gateway --> PG
     Gateway --> Providers["外部 LLM 与视觉生成 API"]
-    PyGraph --> OSS["MinIO / 对象存储"]
+    PyGraph --> OSS["RustFS / S3 兼容对象存储"]
     Gateway -.->|"Trace 与费用明细"| Obs["Langfuse + OpenTelemetry"]
 ```
 
@@ -93,6 +93,33 @@ EchoCanvas/
 ├── deploy/                   # Docker Compose 编排与 PostgreSQL 物理表 DDL
 ├── docs/                     # 项目立项书、PRD、TDD/RFC 与静态视觉资产
 └── .workflow/                # Git 自包含多 Agent 状态账本、任务依赖图与门禁 CLI
+```
+
+---
+
+## 快速启动
+
+### 方式一：全栈 Docker Compose 一键部署（推荐）
+
+```bash
+# 1. 复制环境变量模板并填入你的 LLM_PRIMARY_API_KEY / VISION_PRIMARY_API_KEY
+cp .env.example .env
+
+# 2. 构建并启动全部 7 个容器（PG16+pgvector、Redis 7、RustFS、py-agent、go-gateway、web）
+docker compose -f deploy/docker-compose.full.yml --env-file .env up -d --build --wait
+
+# 3. 访问与健康检查
+#   - Next.js 创作工作台 : http://localhost:3000
+#   - Go AIGC 网关健康检查 : http://localhost:8080/healthz
+#   - Python Sidecar 健康检查 : http://localhost:8001/healthz
+#   - RustFS 控制台 : http://localhost:9001
+```
+
+### 方式二：基础设施容器化 + 本地开发联调
+
+```bash
+docker compose -f deploy/docker-compose.yml --env-file .env up -d --wait
+# 详见 deploy/README.md 了解本地启动 Go / Python / Next.js 服务步骤
 ```
 
 ---
@@ -125,10 +152,10 @@ python .workflow/scripts/workflow.py verify-gate S3
 * [x] **S1 — 项目立项与架构定位**（[docs/01-CHARTER.md](./docs/01-CHARTER.md)）
 * [x] **S2 — 完整产品需求与 HITL 交互设计（PRD）**（[docs/02-PRD.md](./docs/02-PRD.md)）
 * [x] **S3 — 整体技术方案、DDL 表结构与 API 契约（TDD/RFC）**（[docs/03-TDD.md](./docs/03-TDD.md)）
-* [ ] **M1 — Go 控制面、PostgreSQL 16 建库与 AIGC 网关底座**（`T-M1-01` ~ `T-M1-04`）
-* [ ] **M2 — Python LangGraph Sidecar 与分层记忆引擎**（`T-M2-01` ~ `T-M2-04`）
-* [ ] **M3 — Flux + IP-Adapter 视觉管线、VLM 质检与 Eval 闭环**（`T-M3-01` ~ `T-M3-03`）
-* [ ] **M4 — Next.js 工作台、云端部署与公开发布安全审计**（`T-M4-01` ~ `T-M4-02`）
+* [x] **M1 — Go 控制面、PostgreSQL 16 建库与 AIGC 网关底座**（`T-M1-01` ~ `T-M1-04`）
+* [x] **M2 — Python LangGraph Sidecar 与分层记忆引擎**（`T-M2-01` ~ `T-M2-04`）
+* [ ] **M3 — Flux + IP-Adapter 视觉管线、VLM 质检与 Eval 闭环**（`T-M3-01` ~ `T-M3-02` 已验收；`T-M3-03` 15 组基准剧本与脚本就绪，待填入真实生图 Key 产出实测报告）
+* [ ] **M4 — Next.js 工作台、全栈容器化部署与公开发布安全审计**（`T-M4-01` 与 7 容器编排已完成；Showcase GIF 与最终实测报告待生图 Key 补跑）
 
 ---
 

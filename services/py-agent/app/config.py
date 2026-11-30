@@ -37,6 +37,7 @@ class Settings:
     vision_model: str = "black-forest-labs/FLUX.1-dev"
     vlm_model: str = "gpt-4o-mini"
     s3_endpoint: str = ""
+    s3_public_endpoint: str = ""
     s3_region: str = "us-east-1"
     s3_access_key: str = ""
     s3_secret_key: str = ""
@@ -90,6 +91,7 @@ class Settings:
             ),
             vlm_model=os.getenv("VLM_JUDGE_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini",
             s3_endpoint=os.getenv("S3_ENDPOINT", "").strip(),
+            s3_public_endpoint=os.getenv("S3_PUBLIC_ENDPOINT", "").strip(),
             s3_region=os.getenv("S3_REGION", "us-east-1").strip() or "us-east-1",
             s3_access_key=os.getenv("S3_ACCESS_KEY", "").strip(),
             s3_secret_key=os.getenv("S3_SECRET_KEY", "").strip(),

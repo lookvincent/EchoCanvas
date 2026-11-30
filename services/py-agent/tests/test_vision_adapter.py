@@ -161,6 +161,23 @@ def test_b64_json_upload_to_s3_and_error_propagation() -> None:
         VisionAdapter(gw_402).render_frame_image("expensive", "j1", "f1", "tr_402")
 
 
+def test_s3_public_endpoint_presign_differs_from_internal_endpoint() -> None:
+    storage = S3StorageAdapter(
+        endpoint="rustfs:9000",
+        public_endpoint="http://localhost:9000",
+        bucket="echocanvas-media",
+        access_key="test_access",
+        secret_key="test_secret",
+        use_ssl=False,
+        presign_expires_sec=900,
+    )
+    assert storage.endpoint_url == "http://rustfs:9000"
+    assert storage.public_endpoint_url == "http://localhost:9000"
+    presigned = storage.generate_presigned_url("projects/p1/frames/f1/v1.png")
+    assert presigned.startswith("http://localhost:9000/echocanvas-media/projects/p1/frames/f1/v1.png")
+    assert "X-Amz-Signature=" in presigned
+
+
 @pytest.mark.skipif(
     not (os.getenv("S3_ENDPOINT") and os.getenv("S3_ACCESS_KEY") and os.getenv("S3_SECRET_KEY")),
     reason="S3_ENDPOINT / S3_ACCESS_KEY / S3_SECRET_KEY not set for live RustFS test",

@@ -398,3 +398,68 @@ def test_vlm_inlines_local_http_image_as_data_uri() -> None:
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_vlm_reads_object_bytes_directly_from_s3_storage() -> None:
+    png_bytes = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+
+    class _FakeStorage:
+        def __init__(self) -> None:
+            self.keys_read: list[str] = []
+
+        def get_object_bytes(self, object_key: str) -> tuple[bytes, str]:
+            self.keys_read.append(object_key)
+            return png_bytes, "image/png"
+
+    captured_urls: list[str] = []
+
+    def gw_handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content.decode("utf-8"))
+        for msg in payload.get("messages", []):
+            if isinstance(msg.get("content"), list):
+                for block in msg["content"]:
+                    if isinstance(block, dict) and block.get("type") == "image_url":
+                        captured_urls.append(str(block["image_url"]["url"]))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "score": 8.6,
+                                    "character_consistent": True,
+                                    "missing_props": [],
+                                    "fix_hint": "",
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    fake_s3 = _FakeStorage()
+    gw = GatewayClient(
+        "http://mock-gw.local/proxy/v1",
+        internal_token="test_internal_token",
+        transport=httpx.MockTransport(gw_handler),
+    )
+    checker = VLMQualityChecker(gw, vlm_model="deepseek-v4.1-flash", s3_storage=fake_s3)
+    res = checker.check_image(
+        image_url="http://localhost:9000/echocanvas-media/projects/p1/f1.png?X-Amz-Signature=deadbeef",
+        frame_script=_sample_script(),
+        locked_assets=_sample_assets(),
+        prev_entity_states=_sample_states(),
+        job_id="job-s3-direct",
+        frame_id="frame-s3-direct",
+        trace_id="tr_s3_direct",
+        object_key="projects/p1/f1.png",
+    )
+    assert res.score == pytest.approx(8.6)
+    assert fake_s3.keys_read == ["projects/p1/f1.png"]
+    assert len(captured_urls) == 1
+    assert captured_urls[0].startswith("data:image/png;base64,")
