@@ -84,6 +84,7 @@ services:
       VISION_FALLBACK_MODEL: "${VISION_FALLBACK_MODEL:-fal-ai/flux/dev}"
       VISION_FALLBACK_API_KEY: "${VISION_FALLBACK_API_KEY:-}"
       VLM_JUDGE_MODEL: "${VLM_JUDGE_MODEL:-gpt-4o-mini}"
+      MAX_CONCURRENT_VISION: "${MAX_CONCURRENT_VISION:-3}"
     ports:
       - "${GO_GATEWAY_PORT:-8080}:8080"
     networks:

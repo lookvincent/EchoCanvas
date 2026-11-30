@@ -232,6 +232,7 @@ class GatewayClient:
             payload["width"] = width
             payload["height"] = height
             payload["image_size"] = f"{width}x{height}"
+            payload["size"] = f"{width}x{height}"
         if reference_image_url:
             payload["reference_image_url"] = reference_image_url
             payload["ip_adapter_scale"] = ip_adapter_scale if ip_adapter_scale is not None else 0.65

@@ -10,7 +10,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN go build -trimpath -ldflags="-s -w" -o /out/go-gateway ./cmd/server
+RUN go build -p 2 -trimpath -ldflags="-s -w" -o /out/go-gateway ./cmd/server
 
 FROM alpine:3.21 AS runtime
 RUN apk add --no-cache ca-certificates tzdata wget \

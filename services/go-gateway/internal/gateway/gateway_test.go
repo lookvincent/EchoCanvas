@@ -378,3 +378,36 @@ func TestAIGCGateway_OpenCodeHeaders(t *testing.T) {
 		t.Fatalf("expected Authorization Bearer test-key, got %q", gotAuth)
 	}
 }
+
+func TestAIGCGateway_Client400DoesNotTripCircuitBreaker(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		if n <= 3 {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"contentFilter":[{"level":2,"role":"assistant"}],"error":{"code":"1301"}}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"data":[{"url":"https://cdn.local/ok.png"}]}`))
+	}))
+	defer srv.Close()
+
+	gw := New(nil, nil, config.Config{
+		VisionPrimary: config.ProviderEndpoint{Name: "zhipu", BaseURL: srv.URL, Model: "cogview-3-flash"},
+	}, Options{RPM: 600, CBThreshold: 2, CBCooldown: 30 * time.Second})
+
+	for i := 0; i < 3; i++ {
+		if _, err := gw.Proxy(context.Background(), "vision", ProxyRequest{CallType: model.CallTypeImageGen, Body: []byte(`{}`)}); err == nil {
+			t.Fatalf("expected error on 400 call %d", i)
+		}
+	}
+	// Breaker threshold=2, yet 4th call must STILL reach primary because 400 client rejections do not open the breaker.
+	resp, err := gw.Proxy(context.Background(), "vision", ProxyRequest{CallType: model.CallTypeImageGen, Body: []byte(`{}`)})
+	if err != nil {
+		t.Fatalf("expected 4th call to succeed without breaker opening, got %v", err)
+	}
+	if resp.StatusCode != http.StatusOK || calls.Load() != 4 {
+		t.Fatalf("expected 4 primary calls and 200 OK, got calls=%d status=%d", calls.Load(), resp.StatusCode)
+	}
+}

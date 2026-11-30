@@ -23,6 +23,7 @@ type Config struct {
 	CORSAllowOrigins          string
 	DatabaseURL               string
 	RedisAddr                 string
+	RedisDB                   int
 	InternalAuthToken         string
 	LogLevel                  string
 	GinMode                   string
@@ -49,6 +50,7 @@ func Load() (Config, error) {
 		CORSAllowOrigins:  getEnvOrDefault("CORS_ALLOW_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"),
 		DatabaseURL:       strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		RedisAddr:         getEnvOrDefault("REDIS_ADDR", "localhost:6379"),
+		RedisDB:           getEnvNonNegativeInt("REDIS_DB", 0),
 		InternalAuthToken: strings.TrimSpace(os.Getenv("INTERNAL_AUTH_TOKEN")),
 		LogLevel:          getEnvOrDefault("LOG_LEVEL", "info"),
 		GinMode:           getEnvOrDefault("GIN_MODE", "release"),
@@ -134,6 +136,17 @@ func getEnvInt(key string, fallback int) int {
 		return fallback
 	}
 	if v, err := strconv.Atoi(raw); err == nil && v > 0 {
+		return v
+	}
+	return fallback
+}
+
+func getEnvNonNegativeInt(key string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	if v, err := strconv.Atoi(raw); err == nil && v >= 0 {
 		return v
 	}
 	return fallback

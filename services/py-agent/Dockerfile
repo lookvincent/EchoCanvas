@@ -4,16 +4,19 @@ FROM python:3.11-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app
 
 WORKDIR /app
 
 COPY pyproject.toml ./
-COPY app ./app
+RUN mkdir -p app && touch app/__init__.py \
+    && pip install --no-cache-dir . \
+    && pip uninstall -y echocanvas-py-agent \
+    && rm -rf app \
+    && useradd -u 10001 -m echocanvas
 
-RUN pip install --no-cache-dir . \
-    && useradd -u 10001 -m echocanvas \
-    && chown -R echocanvas:echocanvas /app
+COPY --chown=echocanvas:echocanvas app ./app
 
 USER echocanvas
 EXPOSE 8001

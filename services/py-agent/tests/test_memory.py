@@ -190,6 +190,62 @@ def test_episodic_diff_budget_trimming_and_frame1_vs_frame2_anchor() -> None:
     assert f2.reference_image_url == "https://cdn.local/frame_1_active.png"
 
 
+def test_action_segment_prioritized_and_never_truncated_by_verbose_assets() -> None:
+    repo = InMemoryMemoryRepository()
+    repo.upsert_assets(
+        "proj-verbose",
+        [
+            AssetCard(
+                asset_type="STYLE",
+                entity_key="cinematic_style",
+                display_name="Cinematic Winter Style",
+                profile_json={
+                    "mood": "melancholy winter atmosphere " * 30,
+                    "camera": "anamorphic 35mm shallow depth " * 30,
+                    "negative_constraints": ["never bright daylight"],
+                },
+                source="user_ground_truth",
+                is_locked=True,
+            ),
+            AssetCard(
+                asset_type="CHARACTER",
+                entity_key="lin_shen",
+                display_name="Lin Shen",
+                profile_json={
+                    "wardrobe": {"coat": "black wool trench coat", "scarf": "light grey scarf"},
+                    "signature_actions": ["standing on overpass with open umbrella in frame 1"],
+                    "details": "extra verbose notes " * 40,
+                },
+                source="user_ground_truth",
+                is_locked=True,
+            ),
+        ],
+    )
+    builder = WorkingContextBuilder(repo)
+    ctx = builder.build(
+        project_id="proj-verbose",
+        job_id="job-verbose",
+        frame_index=3,
+        frame_script=FrameScript(
+            frame_index=3,
+            shot_type="Full Shot",
+            camera_angle="High angle",
+            composition="Frosted iron staircase descending to street",
+            lighting="Warm sodium lamp at stair base",
+            action="Lin Shen descends the frost-covered iron staircase alone",
+            dialogue="",
+            entities=["lin_shen"],
+        ),
+        style_preset="cinematic_melancholy",
+        max_prompt_chars=900,
+    )
+    assert ctx.assembled_prompt.startswith("[Frame 3 Shot]")
+    assert "descends the frost-covered iron staircase alone" in ctx.assembled_prompt
+    assert "black wool trench coat" in ctx.assembled_prompt
+    assert "standing on overpass with open umbrella in frame 1" not in ctx.assembled_prompt
+    assert len(ctx.assembled_prompt) <= 900
+
+
 @pytest.mark.skipif(not os.getenv("DATABASE_URL"), reason="DATABASE_URL not set for live PG16 integration")
 def test_live_pg16_pgvector_retrieval_and_memory_endpoint() -> None:
     import psycopg

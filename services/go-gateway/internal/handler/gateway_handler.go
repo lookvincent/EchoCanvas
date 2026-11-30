@@ -68,7 +68,7 @@ func (h *GatewayHandler) proxyModelRequest(c *gin.Context, kind, defaultCallType
 		callType = defaultCallType
 	}
 
-	body, err := io.ReadAll(io.LimitReader(c.Request.Body, 4<<20))
+	body, err := io.ReadAll(io.LimitReader(c.Request.Body, 24<<20))
 	if err != nil {
 		response.Fail(c, http.StatusBadRequest, response.CodeInvalidParam, "failed to read request body")
 		return

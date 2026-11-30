@@ -468,11 +468,12 @@ func TestRedisIntegration_AsynqWorkerEndToEnd(t *testing.T) {
 		return FrameExecutionResult{VersionNo: 1, ImageURL: "https://example.com/ok.png", VLMScore: 9.1}, nil
 	}}
 
-	client := asynq.NewClient(asynq.RedisClientOpt{Addr: addr})
+	const testRedisDB = 14
+	client := asynq.NewClient(asynq.RedisClientOpt{Addr: addr, DB: testRedisDB})
 	defer func() { _ = client.Close() }()
 
 	sched := New(repo, NewAsynqEnqueuer(client), broker, exec, nil, 2, nil)
-	srv, mux := NewAsynqServer(addr, sched)
+	srv, mux := NewAsynqServerWithDB(addr, testRedisDB, sched)
 	go func() {
 		_ = srv.Run(mux)
 	}()

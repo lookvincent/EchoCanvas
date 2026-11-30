@@ -377,10 +377,15 @@ func (s *Scheduler) maybeFinalizeJob(ctx context.Context, jobID uuid.UUID, trace
 	}
 }
 
-// NewAsynqServer configures the Redis-backed Asynq worker server with priority queues.
+// NewAsynqServer configures the Redis-backed Asynq worker server on DB 0 with priority queues.
 func NewAsynqServer(redisAddr string, sched *Scheduler) (*asynq.Server, *asynq.ServeMux) {
+	return NewAsynqServerWithDB(redisAddr, 0, sched)
+}
+
+// NewAsynqServerWithDB configures the Redis-backed Asynq worker server on a specific Redis DB.
+func NewAsynqServerWithDB(redisAddr string, redisDB int, sched *Scheduler) (*asynq.Server, *asynq.ServeMux) {
 	srv := asynq.NewServer(
-		asynq.RedisClientOpt{Addr: redisAddr},
+		asynq.RedisClientOpt{Addr: redisAddr, DB: redisDB},
 		asynq.Config{
 			Concurrency: 10,
 			Queues: map[string]int{

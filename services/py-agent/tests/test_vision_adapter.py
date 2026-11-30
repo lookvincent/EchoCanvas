@@ -101,6 +101,7 @@ def test_aspect_ratio_dimensions_and_flux_ip_adapter_payload() -> None:
     assert first_payload["width"] == 1344
     assert first_payload["height"] == 768
     assert first_payload["image_size"] == "1344x768"
+    assert first_payload["size"] == "1344x768"
     assert first_payload["reference_image_url"] == "https://mock-cdn.echocanvas.local/ref_hero.png"
     assert first_payload["ip_adapter_scale"] == pytest.approx(0.72)
     assert first_payload["negative_prompt"] == "blurry, extra fingers"

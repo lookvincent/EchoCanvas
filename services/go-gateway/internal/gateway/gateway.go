@@ -26,6 +26,7 @@ var (
 	ErrSafetyBlocked       = errors.New("upstream content safety policy blocked")
 	ErrUpstreamUnavailable = errors.New("all upstream model providers unavailable")
 	ErrRateLimited         = errors.New("gateway provider rate limit exceeded")
+	errUpstreamClient      = errors.New("upstream client rejected request")
 )
 
 // RouteConfig binds primary and fallback endpoints for a model route kind.
@@ -214,7 +215,9 @@ func (g *AIGCGateway) Proxy(ctx context.Context, kind string, req ProxyRequest) 
 				if errors.Is(err, ErrSafetyBlocked) {
 					return ProxyResponse{}, ErrSafetyBlocked
 				}
-				cb.RecordFailure()
+				if !errors.Is(err, errUpstreamClient) {
+					cb.RecordFailure()
+				}
 			} else {
 				primaryRateLimited = true
 			}
@@ -319,7 +322,7 @@ func (g *AIGCGateway) doForward(ctx context.Context, ep config.ProviderEndpoint,
 		return rawUpstreamResp{}, latencyMS, fmt.Errorf("upstream status %d", httpResp.StatusCode)
 	}
 	if httpResp.StatusCode >= 400 {
-		return rawUpstreamResp{}, latencyMS, fmt.Errorf("upstream client error status %d", httpResp.StatusCode)
+		return rawUpstreamResp{}, latencyMS, fmt.Errorf("%w: status %d", errUpstreamClient, httpResp.StatusCode)
 	}
 
 	respCT := httpResp.Header.Get("Content-Type")
@@ -338,9 +341,16 @@ func isSafetyRejected(statusCode int, body []byte) bool {
 		return true
 	}
 	low := strings.ToLower(string(body))
-	return strings.Contains(low, "safety_blocked") ||
+	if strings.Contains(low, "safety_blocked") ||
 		strings.Contains(low, "content_policy_violation") ||
-		strings.Contains(low, "safety_filter")
+		strings.Contains(low, "safety_filter") {
+		return true
+	}
+	// Zhipu input-prompt content filter ("contentFilter" with role="user") is deterministic: never retry or trip breaker.
+	if strings.Contains(low, "contentfilter") && strings.Contains(low, `"role":"user"`) {
+		return true
+	}
+	return false
 }
 
 func (g *AIGCGateway) finalizeSuccess(

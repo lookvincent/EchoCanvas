@@ -46,14 +46,14 @@ func main() {
 	}
 	defer pool.Close()
 
-	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr})
+	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, DB: cfg.RedisDB})
 	if err := rdb.Ping(initCtx).Err(); err != nil {
-		logger.Error("failed to connect to redis", "addr", cfg.RedisAddr, "error", err)
+		logger.Error("failed to connect to redis", "addr", cfg.RedisAddr, "db", cfg.RedisDB, "error", err)
 		os.Exit(1)
 	}
 	defer func() { _ = rdb.Close() }()
 
-	asynqClient := asynq.NewClient(asynq.RedisClientOpt{Addr: cfg.RedisAddr})
+	asynqClient := asynq.NewClient(asynq.RedisClientOpt{Addr: cfg.RedisAddr, DB: cfg.RedisDB})
 	defer func() { _ = asynqClient.Close() }()
 
 	projectRepo := repository.NewPostgresProjectRepository(pool)
@@ -74,7 +74,7 @@ func main() {
 	)
 	gw := gateway.New(usageRepo, broker, cfg, gateway.Options{Logger: logger})
 
-	asynqSrv, asynqMux := scheduler.NewAsynqServer(cfg.RedisAddr, sched)
+	asynqSrv, asynqMux := scheduler.NewAsynqServerWithDB(cfg.RedisAddr, cfg.RedisDB, sched)
 	go func() {
 		if err := asynqSrv.Run(asynqMux); err != nil {
 			logger.Error("asynq worker stopped", "error", err)

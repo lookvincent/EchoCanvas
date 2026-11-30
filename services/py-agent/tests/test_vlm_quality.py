@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import MemorySaver
 
-from app.adapters.gateway_client import GatewayClient, SafetyBlockedError
+from app.adapters.gateway_client import GatewayClient, SafetyBlockedError, UpstreamUnavailableError
 from app.adapters.vision_adapter import VisionRenderResult
 from app.config import Settings
 from app.main import create_app
@@ -463,3 +463,53 @@ def test_vlm_reads_object_bytes_directly_from_s3_storage() -> None:
     assert fake_s3.keys_read == ["projects/p1/f1.png"]
     assert len(captured_urls) == 1
     assert captured_urls[0].startswith("data:image/png;base64,")
+
+
+def test_vlm_retry_transient_error_retains_best_candidate() -> None:
+    gw = GatewayClient(
+        "http://mock-gw.local/proxy/v1",
+        internal_token="test_internal_token",
+        transport=httpx.MockTransport(
+            lambda req: httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {
+                                        "score": 6.3,
+                                        "character_consistent": True,
+                                        "missing_props": ["flask"],
+                                        "fix_hint": "show silver flask clearly",
+                                    }
+                                )
+                            }
+                        }
+                    ]
+                },
+            )
+        ),
+    )
+    checker = VLMQualityChecker(gw, pass_threshold=7.0, max_retries=2)
+
+    def render_fn(prompt: str, attempt: int) -> VisionRenderResult:
+        if attempt == 0:
+            return VisionRenderResult(image_url="https://cdn.local/cand_0.png", seed=10)
+        raise UpstreamUnavailableError("transient upstream 502", status_code=502)
+
+    out = checker.render_and_verify(
+        render_fn=render_fn,
+        base_prompt="Base prompt",
+        frame_script=_sample_script(),
+        locked_assets=_sample_assets(),
+        prev_entity_states=_sample_states(),
+        job_id="job-ret",
+        frame_id="frame-ret",
+        trace_id="tr_ret",
+    )
+    assert out.passed is False
+    assert out.needs_manual_review is True
+    assert out.attempts == 1
+    assert out.image_url == "https://cdn.local/cand_0.png"
+    assert out.vlm_result.score == pytest.approx(6.3)

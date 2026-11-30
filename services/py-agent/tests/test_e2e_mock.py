@@ -280,6 +280,7 @@ def test_go_python_full_lifecycle_e2e_with_sidecar_restart_recovery(tmp_path: Pa
             "no_proxy": "127.0.0.1,localhost",
             "DATABASE_URL": db_url,
             "REDIS_ADDR": redis_addr,
+            "REDIS_DB": "13",
             "INTERNAL_AUTH_TOKEN": internal_token,
             "GO_GATEWAY_PORT": str(go_port),
             "PY_SIDECAR_URL": f"http://127.0.0.1:{py_port}",

@@ -314,7 +314,7 @@ class WorkflowService:
                 frame_index=frame_index,
                 frame_script=frame_script,
                 style_preset=style_preset,
-                max_prompt_chars=1200,
+                max_prompt_chars=1800,
                 top_k=3,
             )
 
@@ -441,7 +441,7 @@ class WorkflowService:
                 frame_index=frame_index,
                 frame_script=frame_script,
                 style_preset=style_preset,
-                max_prompt_chars=1200,
+                max_prompt_chars=1800,
                 top_k=3,
             )
 

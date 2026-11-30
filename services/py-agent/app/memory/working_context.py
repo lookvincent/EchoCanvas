@@ -51,8 +51,47 @@ def merge_profile_dicts(
     return merged, dropped_conflicts
 
 
-def _format_kv(data: dict[str, Any]) -> str:
-    return ", ".join(f"{k}={v}" for k, v in data.items() if v not in (None, "", [], {}))
+_SKIP_VISUAL_KEYS = frozenset(
+    {
+        "name_cn",
+        "name_en",
+        "signature_actions",
+        "continuity_notes",
+        "negative_constraints",
+        "aspect_ratio",
+        "preset",
+        "time_period",
+        "props",
+        "key_props",
+    }
+)
+
+
+def _flatten_visual_value(val: Any) -> str:
+    if val in (None, "", [], {}):
+        return ""
+    if isinstance(val, dict):
+        parts = [_flatten_visual_value(v) for v in val.values()]
+        return ", ".join(p for p in parts if p)
+    if isinstance(val, list):
+        parts = [_flatten_visual_value(item) for item in val]
+        return ", ".join(p for p in parts if p)
+    return str(val).strip()
+
+
+def _format_kv(data: dict[str, Any], max_chars: int = 320, filter_noise: bool = True) -> str:
+    parts: list[str] = []
+    for k, v in data.items():
+        if filter_noise and k.strip().lower() in _SKIP_VISUAL_KEYS:
+            continue
+        flat = _flatten_visual_value(v)
+        if not flat:
+            continue
+        parts.append(f"{k}={flat}")
+    joined = ", ".join(parts)
+    if max_chars > 0 and len(joined) > max_chars:
+        return joined[: max_chars - 3].rstrip(" ,;") + "..."
+    return joined
 
 
 class WorkingContextBuilder:
@@ -183,20 +222,34 @@ class WorkingContextBuilder:
             style_parts.append(f"preset={style_preset.strip()}")
         for asset in resolved_locked:
             if asset.asset_type == "STYLE":
-                style_parts.append(f"{asset.display_name} ({_format_kv(asset.profile_json)})")
+                kv = _format_kv(asset.profile_json, max_chars=180, filter_noise=True)
+                style_parts.append(f"{asset.display_name} ({kv})" if kv else asset.display_name)
         style_prefix = f"[Style] {'; '.join(style_parts)}" if style_parts else ""
 
+        frame_entities = (
+            {e.strip().lower() for e in frame_script.entities if e.strip()}
+            if frame_script is not None and frame_script.entities
+            else set()
+        )
+        selected_locked = [
+            a
+            for a in resolved_locked
+            if a.asset_type in ("CHARACTER", "SCENE")
+            and (not frame_entities or a.entity_key.lower() in frame_entities or a.asset_type == "CHARACTER")
+        ]
+        if not selected_locked:
+            selected_locked = [a for a in resolved_locked if a.asset_type in ("CHARACTER", "SCENE")]
+
         char_scene_lines: list[str] = []
-        for asset in resolved_locked:
-            if asset.asset_type in ("CHARACTER", "SCENE"):
-                kv = _format_kv(asset.profile_json)
-                char_scene_lines.append(f"{asset.display_name}: {kv}" if kv else asset.display_name)
+        for asset in selected_locked:
+            kv = _format_kv(asset.profile_json, max_chars=280, filter_noise=True)
+            char_scene_lines.append(f"{asset.display_name}: {kv}" if kv else asset.display_name)
         traits_segment = f"[Locked Assets] {' | '.join(char_scene_lines)}" if char_scene_lines else ""
 
         delta_lines: list[str] = []
         for snap in prev_states:
             source_map = snap.diff_from_prev if snap.diff_from_prev else snap.state_json
-            formatted = _format_kv(source_map)
+            formatted = _format_kv(source_map, max_chars=200, filter_noise=False)
             if formatted:
                 delta_lines.append(f"{snap.entity_key}: {formatted}")
         prev_segment = f"[Prev State N-1] {' | '.join(delta_lines)}" if delta_lines else ""
@@ -204,21 +257,22 @@ class WorkingContextBuilder:
         if frame_script is not None:
             action_segment = (
                 f"[Frame {frame_index} Shot] {frame_script.shot_type}, {frame_script.camera_angle}; "
-                f"composition: {frame_script.composition}; lighting: {frame_script.lighting}; "
-                f"action: {frame_script.action}"
+                f"action: {frame_script.action}; composition: {frame_script.composition}; "
+                f"lighting: {frame_script.lighting}"
             )
         else:
             action_segment = f"[Frame {frame_index} Action] {search_query}" if search_query else ""
 
         bg_entries = [
-            f"{a.display_name}: {_format_kv(a.profile_json)}"
+            f"{a.display_name}: {_format_kv(a.profile_json, max_chars=180, filter_noise=True)}"
             for a in resolved_retrieved
         ]
 
-        # Enforce strict character budget: drop lowest-priority retrieved background hints first.
+        # Priority order puts current frame action FIRST so diffusion models focus on the active beat
+        # and budget trimming never slices off frame-specific choreography.
         trimmed = False
         kept_bg = list(bg_entries)
-        core_segments = [s for s in (style_prefix, traits_segment, prev_segment, action_segment) if s]
+        core_segments = [s for s in (action_segment, traits_segment, prev_segment, style_prefix) if s]
 
         def _assemble(bgs: list[str], core: list[str]) -> str:
             parts = list(core)
@@ -232,17 +286,25 @@ class WorkingContextBuilder:
             trimmed = True
             assembled = _assemble(kept_bg, core_segments)
 
-        # If still over budget with all retrieved background hints removed, drop prev_segment if needed, then slice.
+        # If still over budget after dropping background memory, drop prev_segment, then trim style/traits
+        # while strictly preserving action_segment at the front.
         if len(assembled) > max_prompt_chars and prev_segment:
             trimmed = True
-            trimmed_core = [s for s in (style_prefix, traits_segment, action_segment) if s]
-            assembled = _assemble([], trimmed_core)
-            if len(assembled) > max_prompt_chars:
-                # Re-attempt keeping action + traits truncated cleanly.
-                assembled = assembled[:max_prompt_chars]
-        elif len(assembled) > max_prompt_chars:
+            core_segments = [s for s in (action_segment, traits_segment, style_prefix) if s]
+            assembled = _assemble([], core_segments)
+
+        if len(assembled) > max_prompt_chars and style_prefix:
             trimmed = True
-            assembled = assembled[:max_prompt_chars]
+            core_segments = [s for s in (action_segment, traits_segment) if s]
+            assembled = _assemble([], core_segments)
+
+        if len(assembled) > max_prompt_chars:
+            trimmed = True
+            if action_segment and traits_segment and len(action_segment) + 20 < max_prompt_chars:
+                rem = max_prompt_chars - len(action_segment) - 1
+                assembled = f"{action_segment}\n{traits_segment[:rem]}"
+            else:
+                assembled = assembled[:max_prompt_chars]
 
         # Visual anchor rule: Frame 2..N require reference_image_url from locked CHARACTER asset or Frame 1.
         ref_url: str | None = None

@@ -93,6 +93,9 @@ def build_story_graph(
             "Extract recurring visual assets (CHARACTER, SCENE, STYLE) from the narrative below.\n"
             f"Style preset: {state.get('style_preset', 'cinematic_melancholy')}\n"
             f"Aspect ratio: {state.get('aspect_ratio', '16:9')}\n"
+            "Keep each profile_json CONCISE (4-6 short visual string fields: e.g. appearance, hair, wardrobe, "
+            "location, lighting, palette). Do NOT include plot beat lists, signature_actions, or temporary props "
+            "that only appear in a single frame.\n"
             "Return strict JSON matching schema ExtractedAssetsPayload: "
             '{"assets": [{"asset_type": "CHARACTER|SCENE|STYLE", "entity_key": "snake_case_id", '
             '"display_name": "...", "profile_json": {...}, "source": "agent_inferred", "is_locked": false}]}.\n\n'
@@ -128,6 +131,9 @@ def build_story_graph(
             f"Locked/Confirmed Assets JSON:\n{assets_json}\n\n"
             f"Aspect ratio: {state.get('aspect_ratio', '16:9')}, Style preset: {state.get('style_preset', 'cinematic_melancholy')}\n"
             "Strictly respect any fields marked source='user_ground_truth'.\n"
+            "Make every frame's action, location, and active props explicit and visually concrete. "
+            "For entity_states.state_json, use dynamic per-frame keys only (clothing_state, held_items, posture, "
+            "location, weather_lighting) rather than duplicating static character profile keys.\n"
             "Return strict JSON matching schema StoryboardPlanPayload: "
             '{"frames": [{"frame_index": 1, "shot_type": "...", "camera_angle": "...", '
             '"composition": "...", "lighting": "...", "action": "...", "dialogue": "...", "entities": ["..."]}], '

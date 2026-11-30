@@ -16,6 +16,7 @@ import httpx
 from app.adapters.gateway_client import (
     BudgetExceededError,
     GatewayClient,
+    GatewayError,
     SafetyBlockedError,
 )
 from app.observability.tracing import TraceRecorder
@@ -94,7 +95,7 @@ def _build_targeted_retry_prompt(base_prompt: str, result: VLMCheckResult) -> st
         corrections.append("must clearly show props/details: " + ", ".join(result.missing_props))
     if not corrections:
         corrections.append("strictly preserve character appearance and scene continuity")
-    return f"{base_prompt}\n[QA Correction] {'; '.join(corrections)}"
+    return f"[QA Correction] {'; '.join(corrections)}\n{base_prompt}"
 
 
 def _extract_render_fields(render_res: Any) -> tuple[str, int | None, str | None]:
@@ -162,6 +163,12 @@ class VLMQualityChecker:
         object_key: str | None = None,
     ) -> VLMCheckResult:
         """Inspect a rendered storyboard image against character traits and frame continuity."""
+        frame_entities = {e.strip().lower() for e in frame_script.entities if e.strip()}
+        relevant_assets = [
+            a
+            for a in locked_assets
+            if not frame_entities or a.entity_key.lower() in frame_entities or a.asset_type == "CHARACTER"
+        ]
         locked_summary = json.dumps(
             [
                 {
@@ -169,7 +176,7 @@ class VLMQualityChecker:
                     "display_name": a.display_name,
                     "profile": a.profile_json,
                 }
-                for a in locked_assets
+                for a in relevant_assets
             ],
             ensure_ascii=False,
         )
@@ -181,11 +188,14 @@ class VLMQualityChecker:
             ensure_ascii=False,
         )
         instruction = (
-            "VLM_QUALITY_CHECK: Evaluate this storyboard frame for character consistency, "
-            "expected props/apparel continuity, and anatomy/artifact quality.\n"
-            f"Frame Action: {frame_script.action} (shot={frame_script.shot_type}, lighting={frame_script.lighting})\n"
-            f"Locked Assets: {locked_summary}\n"
-            f"Inherited Entity States: {prev_summary}\n"
+            "VLM_QUALITY_CHECK: Evaluate this storyboard frame for character appearance consistency, "
+            "adherence to THIS frame's action/shot/lighting, and visual artifact quality.\n"
+            "IMPORTANT: Only require props and actions explicitly mentioned in THIS frame's Action "
+            "(do NOT penalize props belonging to other frames).\n"
+            f"Frame Action: {frame_script.action} (shot={frame_script.shot_type}, "
+            f"composition={frame_script.composition}, lighting={frame_script.lighting})\n"
+            f"Relevant Locked Character/Scene Traits: {locked_summary}\n"
+            f"Previous Frame Continuity State: {prev_summary}\n"
             'Return strict JSON: {"score": 0..10, "character_consistent": true|false, '
             '"missing_props": [...], "fix_hint": "..."}'
         )
@@ -246,6 +256,7 @@ class VLMQualityChecker:
         current_prompt = base_prompt
         best_candidate: dict[str, Any] | None = None
 
+        attempts_executed = 0
         for attempt in range(self.max_retries + 1):
             with self._span(
                 "render_frame_image",
@@ -259,7 +270,18 @@ class VLMQualityChecker:
                 except (SafetyBlockedError, BudgetExceededError):
                     # BIZ-02 / FR-D04: never retry safety blocks or budget stops.
                     raise
+                except GatewayError as exc:
+                    if attempt > 0 and best_candidate is not None:
+                        logger.warning(
+                            "VLM retry attempt %d hit transient gateway error (%s); keeping best candidate score=%.2f",
+                            attempt + 1,
+                            exc,
+                            best_candidate["vlm_result"].score,
+                        )
+                        break
+                    raise
 
+            attempts_executed = attempt + 1
             img_url, seed, object_key = _extract_render_fields(render_res)
 
             with self._span(
@@ -321,7 +343,7 @@ class VLMQualityChecker:
                 current_prompt = _build_targeted_retry_prompt(base_prompt, check)
 
         assert best_candidate is not None
-        total_attempts = self.max_retries + 1
+        total_attempts = attempts_executed or (self.max_retries + 1)
         best_res = best_candidate["vlm_result"].model_copy(
             update={"needs_manual_review": True, "attempts": total_attempts}
         )
