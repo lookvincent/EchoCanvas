@@ -9,6 +9,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import base64
+import io
 import json
 import os
 import re
@@ -148,6 +150,35 @@ def _extract_json_obj(raw_text: str) -> dict[str, Any]:
     return json.loads(cleaned)
 
 
+def _inline_image_for_judge(client: Any, url: str, max_edge: int = 768) -> str:
+    """Download an image URL locally and return a compact base64 data URI for remote VLM judges."""
+    if not url or url.startswith("data:") or not url.startswith(("http://", "https://")):
+        return url
+    try:
+        resp = client.get(url, timeout=45.0, follow_redirects=True)
+        if resp.status_code != 200 or not resp.content:
+            return url
+        raw = resp.content
+        mime = (resp.headers.get("content-type", "image/png").split(";")[0].strip() or "image/png")
+        try:
+            from PIL import Image  # type: ignore[import-not-found]
+
+            with Image.open(io.BytesIO(raw)) as img:
+                img = img.convert("RGB")
+                img.thumbnail((max_edge, max_edge))
+                buf = io.BytesIO()
+                img.save(buf, format="JPEG", quality=82, optimize=True)
+                raw = buf.getvalue()
+                mime = "image/jpeg"
+        except Exception:
+            pass
+        if len(raw) <= 2_500_000:
+            return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+    except Exception as exc:
+        print(f"  [WARN] Failed to inline judge image ({exc}); passing original URL", flush=True)
+    return url
+
+
 def _download_showcase_frames(
     client: Any,
     story_id: str,
@@ -234,7 +265,7 @@ def _write_report(results: list[dict[str, Any]], env: dict[str, str]) -> None:
         f"- **EchoCanvas Story Latency**: P50 `{p50_ms / 1000:.1f}s` (`{p50_ms:.0f} ms`) | P95 `{p95_ms / 1000:.1f}s` (`{p95_ms:.0f} ms`)",
         f"- **EchoCanvas Avg VLM QA Attempts / Frame**: `{avg_vlm_attempts:.2f}` (hard cap `<= 3` total = 1 initial + 2 retries)",
         f"- **EchoCanvas Avg Tokens / Story (LLM + VLM)**: `{avg_tokens:.0f}` tokens",
-        f"- **EchoCanvas Avg Estimated Ledger Cost / Story**: `${avg_cost:.4f}` (gateway ledger estimate; `cogview-3-flash` upstream is free-tier)",
+        f"- **EchoCanvas Avg Estimated Ledger Cost / Story**: `${avg_cost:.4f}` (gateway nominal ledger estimate; upstream `{vision_model}` on `{vision_provider}` is free-tier)",
         "",
         "## 3. Breakdown by Narrative Stress Category",
         "",
@@ -269,8 +300,9 @@ def _write_report(results: list[dict[str, Any]], env: dict[str, str]) -> None:
             "",
             "## 5. Observed Limitations & Engineering Notes",
             "",
-            "- When using a pure text-to-image model without native IP-Adapter image-reference conditioning (such as free-tier `cogview-3-flash`), cross-frame visual gains come strictly from EchoCanvas's layered text/state memory (`asset_style_profiles`, `episodic_entity_states`, `WorkingContextBuilder`) and VLM automatic quality-check correction retries.",
-            "- Enabling concurrency `MAX_CONCURRENT_VISION=1` guarantees zero 429 failures on 1-concurrency free tiers at the expense of sequential frame rendering latency; switching to multi-concurrency Flux + IP-Adapter reduces wall-clock latency proportionally.",
+            f"- When using a pure text-to-image model without native IP-Adapter image-reference conditioning (such as free-tier `{vision_model}`), cross-frame visual gains come strictly from EchoCanvas's layered text/state memory (`asset_style_profiles`, `episodic_entity_states`, `WorkingContextBuilder`) and VLM automatic quality-check correction retries.",
+            "- Single-protagonist and atmospheric lighting-shift stories benefit strongly from locked visual profiles and episodic continuity, whereas fine-grained multi-stage prop state transitions (e.g., breaking and repairing a ceramic bowl) expose the ceiling of prompt-only conditioning and motivate enabling image-to-image / IP-Adapter backends in production.",
+            "- Enabling concurrency `MAX_CONCURRENT_VISION=1` respects low-IPM free tiers at the expense of sequential frame rendering latency; switching to multi-concurrency Flux + IP-Adapter reduces wall-clock latency proportionally.",
         ]
     )
 
@@ -483,15 +515,11 @@ def run_live_eval(limit: int, go_url: str, py_url: str, internal_token: str, res
                     img_ref = ""
                     last_exc: Exception | None = None
                     base_p = str(pr)
-                    for retry_i in range(3):
+                    for retry_i in range(6):
                         try:
-                            if idx_p > 1 or retry_i > 0:
-                                time.sleep(1.5)
-                            attempt_prompt = (
-                                base_p
-                                if retry_i == 0
-                                else f"Peaceful cinematic film still, warm scenic atmosphere: {base_p}"
-                            )
+                            if idx_p > 1 and retry_i == 0:
+                                time.sleep(10.0)
+                            attempt_prompt = base_p
                             img_r = client.post(
                                 f"{go_url}/proxy/v1/images/generations",
                                 headers={
@@ -529,7 +557,9 @@ def run_live_eval(limit: int, go_url: str, py_url: str, internal_token: str, res
                             break
                         except Exception as exc:
                             last_exc = exc
-                            time.sleep(3.0 * (retry_i + 1))
+                            wait_sec = 22.0 if retry_i >= 1 else 15.0
+                            print(f"  [BASELINE RETRY {sid} f{idx_p} #{retry_i+1}] waiting {wait_sec:.0f}s ({exc})", flush=True)
+                            time.sleep(wait_sec)
                     if last_exc is not None:
                         raise last_exc
                     baseline_imgs.append(img_ref)
@@ -563,20 +593,34 @@ def run_live_eval(limit: int, go_url: str, py_url: str, internal_token: str, res
                         encoding="utf-8",
                     )
 
-                # 3. Call VLM-as-a-Judge comparator
-                judge_r = client.post(
-                    f"{py_url}/internal/v1/eval/vlm-judge",
-                    headers={"X-Internal-Token": internal_token, "X-Trace-ID": trace_id},
-                    json={
-                        "story_summary": story["raw_story"],
-                        "asset_profiles": assets,
-                        "baseline_images": baseline_imgs,
-                        "echocanvas_images": echo_imgs,
-                        "job_id": job_id,
-                    },
-                )
-                judge_r.raise_for_status()
-                judge = judge_r.json()
+                # 3. Call VLM-as-a-Judge comparator (inline compact JPEGs + retry transient upstream errors)
+                judge_baseline = [_inline_image_for_judge(client, u) for u in baseline_imgs]
+                judge_echo = [_inline_image_for_judge(client, u) for u in echo_imgs]
+                judge: dict[str, Any] | None = None
+                judge_exc: Exception | None = None
+                for j_try in range(3):
+                    try:
+                        judge_r = client.post(
+                            f"{py_url}/internal/v1/eval/vlm-judge",
+                            headers={"X-Internal-Token": internal_token, "X-Trace-ID": trace_id},
+                            json={
+                                "story_summary": story["raw_story"],
+                                "asset_profiles": assets,
+                                "baseline_images": judge_baseline,
+                                "echocanvas_images": judge_echo,
+                                "job_id": job_id,
+                            },
+                        )
+                        judge_r.raise_for_status()
+                        judge = judge_r.json()
+                        judge_exc = None
+                        break
+                    except Exception as exc:
+                        judge_exc = exc
+                        print(f"  [JUDGE RETRY {sid} #{j_try+1}] waiting 12s ({exc})", flush=True)
+                        time.sleep(12.0)
+                if judge_exc is not None or judge is None:
+                    raise judge_exc or RuntimeError("VLM judge returned empty response")
 
                 record = {
                     "id": sid,

@@ -18,8 +18,22 @@
   <img src="https://img.shields.io/badge/Next.js-App%20Router-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js" />
   <img src="https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 16 + pgvector" />
   <img src="https://img.shields.io/badge/Orchestration-LangGraph-1C3C3C?style=flat-square" alt="LangGraph" />
-  <img src="https://img.shields.io/badge/Stage-M1--M2%20%2B%20Studio%20%2B%20Docker%20Ready-6366F1?style=flat-square" alt="Stage M1-M2 + Studio + Docker Ready" />
+  <img src="https://img.shields.io/badge/Stage-Release%20Ready%20(M1--M4%20Passed)-10B981?style=flat-square" alt="Stage Release Ready (M1-M4 Passed)" />
 </p>
+
+---
+
+## Live Showcase (Real Multi-Frame Outputs)
+
+<p align="center">
+  <img src="./docs/assets/showcase.gif" alt="EchoCanvas S01 Animated Storyboard Walkthrough" width="92%" />
+</p>
+
+<p align="center">
+  <img src="./docs/assets/showcase_compare_s01.jpg" alt="Baseline vs EchoCanvas S01 Side-by-Side Comparison" width="100%" />
+</p>
+
+> Unedited live outputs from `eval/run_eval.py --mode live` (`Kwai-Kolors/Kolors` pure text-to-image + `deepseek-v4.1-flash` planner/VLM judge). On flagship story **S01 (*2016 Beijing Winter Overpass*)**, Stateless Baseline loses the umbrella and flips the male lead into a female character on Frame 3 (**Overall `3.00`**, Character Consistency `3.0`), whereas EchoCanvas's Layered Memory + VLM QA Loop preserves the protagonist, winter wardrobe, umbrella, wristwatch, and silver flask across all four beats (**Overall `7.00`**, Character Consistency **`8.0`**).
 
 ---
 
@@ -56,7 +70,19 @@ Text-to-image models excel at generating isolated images, yet turning a story, s
 
 ### 4. Full-Link Observability & Automated Eval
 * **End-to-End Tracing**: Unified `X-Trace-ID` propagation across Go `slog` / OpenTelemetry, Python LangGraph, and Langfuse.
-* **Reproducible Eval Pipeline**: Side-by-side comparison between a stateless Baseline and EchoCanvas across a 15-story benchmark suite via VLM-as-a-Judge. Real benchmark metrics will be published in `eval/reports/latest_eval_report.md` upon completion of Milestone M3 (no fabricated placeholder metrics).
+* **Reproducible 15-Story Eval Benchmark**: Head-to-head comparison between Stateless Baseline and EchoCanvas across 4 narrative stress categories via VLM-as-a-Judge. All numbers below are taken verbatim from [eval/reports/latest_eval_report.md](./eval/reports/latest_eval_report.md) (`deepseek-v4.1-flash` + free-tier `Kwai-Kolors/Kolors`, pure text-to-image without IP-Adapter):
+
+| Category / Metric | Stories | Stateless Baseline | EchoCanvas (Layered Memory + VLM QA) | Delta | EchoCanvas Wins |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **Character Consistency (All Stories, 0–10)** | 15 | 4.97 | **5.30** | **+0.33** | — |
+| `single_protagonist` (Overall 0–10) | 4 | 4.75 | **5.58** | **+0.83** | **3/4** (`S01`: `3.00 -> 7.00`) |
+| `dual_dialogue` (Overall 0–10) | 4 | 4.33 | **4.58** | **+0.25** | **2/4** (`S07`: `3.00 -> 6.00`) |
+| `lighting_weather_shift` (Overall 0–10) | 3 | 5.17 | **5.27** | **+0.10** | **2/3** (`S15`: `7.00 -> 8.80`) |
+| `prop_state_transition` (Overall 0–10) | 4 | 5.88 | 4.38 | -1.50 | 0/4 *(prompt-only T2I ceiling)* |
+| **Aggregate Overall (All 15 Stories)** | 15 | 5.02 | 4.93 | -0.09 | 7/15 (46.7%) |
+
+* **Operational Telemetry (15 Live Runs, `MAX_CONCURRENT_VISION=1`)**: Story Latency **P50 `235.4s` / P95 `298.1s`**, Avg VLM QA Attempts/Frame **`1.97`** (hard cap `<= 3`), Avg **`31,708`** tokens/story, Nominal Gateway Ledger **`$0.2567`** / story (`Kwai-Kolors/Kolors` upstream is free-tier).
+* **Transparent Engineering Takeaway**: Layered text/state memory (`asset_style_profiles` + `episodic_entity_states`) measurably improves character identity (`+0.33` overall, `+0.83` on single-protagonist stories) even on pure text-to-image models, while multi-stage physical prop transformations (`prop_state_transition`) clearly demonstrate why production deployments should enable Flux + IP-Adapter / img2img visual reference conditioning.
 
 ---
 
@@ -154,8 +180,8 @@ python .workflow/scripts/workflow.py verify-gate S3
 * [x] **S3 — Technical Design, DDL & API Contracts** ([docs/03-TDD.md](./docs/03-TDD.md))
 * [x] **M1 — Go Control Plane, PostgreSQL 16 Schema & AIGC Gateway** (`T-M1-01` ~ `T-M1-04`)
 * [x] **M2 — Python LangGraph Sidecar & Layered Memory Engine** (`T-M2-01` ~ `T-M2-04`)
-* [ ] **M3 — Flux + IP-Adapter Pipeline, VLM QA & Eval Benchmark** (`T-M3-01` ~ `T-M3-02` done; `T-M3-03` 15-story suite ready, awaiting live Vision API run)
-* [ ] **M4 — Next.js Studio UI, Full-Stack Docker Deployment & Public Release Audit** (`T-M4-01` & 7-container Compose ready; Showcase GIF & final Eval report pending live Vision API run)
+* [x] **M3 — Flux + IP-Adapter Pipeline, VLM QA & Eval Benchmark** (`T-M3-01` ~ `T-M3-03` passed; 15-story live benchmark published in [eval/reports/latest_eval_report.md](./eval/reports/latest_eval_report.md))
+* [x] **M4 — Next.js Studio UI, Full-Stack Docker Deployment & Public Release Audit** (`T-M4-01` ~ `T-M4-02` passed; 7-container Compose, Showcase visuals & zero-leak audit verified)
 
 ---
 

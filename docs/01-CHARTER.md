@@ -44,9 +44,9 @@ flowchart LR
 | **S1 立项与可行性** | 确定产品定位、Go+Python 架构方向、30 天范围边界（MVP vs Stretch） | 确认技术方案无炫技冗余且成本可控 | **已完成** |
 | **S2 PRD 评审冻结** | 完成 `02-PRD.md` 文档，冻结 `FR-A~FR-G` 的 P0 需求清单与 3 个 HITL 交互规则 | 所有 P0 需求边界、异常场景与验收标准无歧义 | **已完成** |
 | **S3 TDD 技术评审** | 完成 `03-TDD.md` 文档，冻结 8 张 DDL 表结构、REST/SSE/内部 API 契约与 4 项 ADR | 接口契约、预算熔断策略与 Checkpointer 方案可指导编码 | **已完成** |
-| **S4 迭代研发联调** | 按 M1（Go 底座）→ M2（Python Sidecar）→ M3（视觉管线与质检）推进编码与联调 | Mock 集成测试全绿 + 真实端到端主链路跑通 | **主体已完成（M1/M2/M3管线/M4工作台与Docker编排已落地）** |
-| **S5 QA 与 AI Eval** | 执行 Go/Python 单元测试、15 组剧本 Baseline vs EchoCanvas 对比 Eval | 生成真实 `latest_eval_report.md` 与成本基准数据 | **单测与 15 剧本框架就绪，待生图 Key 跑真实 Eval** |
-| **S6 线上部署与公开发布** | Docker Compose 云端部署、开源级 README、Showcase 录制与公开发布安全审计 | 可访问线上 Demo + 真实 Eval 报告 + 密钥隐私审计全绿 | **全栈 Docker Compose 与安全审计就绪，待补实图 Showcase** |
+| **S4 迭代研发联调** | 按 M1（Go 底座）→ M2（Python Sidecar）→ M3（视觉管线与质检）推进编码与联调 | Mock 集成测试全绿 + 真实端到端主链路跑通 | **已完成（M1/M2/M3/M4 全链路联调通过）** |
+| **S5 QA 与 AI Eval** | 执行 Go/Python 单元测试、15 组剧本 Baseline vs EchoCanvas 对比 Eval | 生成真实 `latest_eval_report.md` 与成本基准数据 | **已完成（15/15 实测报告与 M3 门禁通过）** |
+| **S6 线上部署与公开发布** | Docker Compose 云端部署、开源级 README、Showcase 录制与公开发布安全审计 | 可访问线上 Demo + 真实 Eval 报告 + 密钥隐私审计全绿 | **已完成（7 容器全栈编排、真实 Showcase 与 M4 终验通过）** |
 
 ---
 
@@ -102,14 +102,14 @@ flowchart LR
 在将仓库从 Private 切换为 Public 开源前，必须逐项完成以下全部核验：
 
 ### 6.1 功能与工程验收清单（对应 `02-PRD.md` AC-01 ~ AC-06）
-* [ ] **主链路闭环**：文本输入 -> Gate 1 资产锁定 -> Gate 2 脚本修改 -> 异步多帧渲染 -> Gate 3 局部重绘 -> 导出长图全流程跑通。
-* [ ] **容错与断点恢复**：幂等键防重生效；模拟中断 Python Sidecar 重启后可从 LangGraph Checkpoint 无损续跑；模拟主模型异常自动熔断降级。
-* [ ] **全链路账单与 Trace**：前端展示金额与 `usage_ledger` 完全一致，可通过 `Trace ID` 在 Langfuse 查看完整调用链。
+* [x] **主链路闭环**：文本输入 -> Gate 1 资产锁定 -> Gate 2 脚本修改 -> 异步多帧渲染 -> Gate 3 局部重绘 -> 导出长图全流程跑通。
+* [x] **容错与断点恢复**：幂等键防重生效；模拟中断 Python Sidecar 重启后可从 LangGraph Checkpoint 无损续跑；模拟主模型异常自动熔断降级。
+* [x] **全链路账单与 Trace**：前端展示金额与 `usage_ledger` 完全一致，可通过 `Trace ID` 在 Langfuse 查看完整调用链。
 
 ### 6.2 Eval 评测与文档真实性清单
-* [ ] 已运行 `eval/` 下不少于 10 组基准剧本对比实验，生成 `eval/reports/latest_eval_report.md`。
-* [ ] `README.md` 中引用的角色一致率、Token 开销变化、P95 延迟全部来自 Eval 真实报告输出，无任何主观估算数字。
+* [x] 已运行 `eval/` 下 15 组基准剧本真实对比实验，生成 `eval/reports/latest_eval_report.md`。
+* [x] `README.md` / `README.zh-CN.md` 中引用的角色一致率、Token 开销、P50/P95 延迟全部严格来自 Eval 真实报告输出，无任何主观估算数字。
 
 ### 6.3 开源公开前密钥与隐私安全审计清单
-* [ ] 运行 `python .workflow/scripts/workflow.py scan-secrets` 与 `verify-gate M4` 全部返回 `[GATE PASS]`。
-* [ ] 确认 `.env`、真实 API Key、数据库密码、个人邮箱/姓名、内网域名或本机绝对路径未出现在任何代码、配置文件、`.workflow/handoffs/` 及全部 Git Commit 历史中。
+* [x] 运行 `python .workflow/scripts/workflow.py scan-secrets` 与 `verify-gate M4` 全部返回 `[GATE PASS]`。
+* [x] 确认 `.env`、真实 API Key、数据库密码、个人敏感信息、内网域名或本机绝对路径未出现在任何代码、配置文件、`.workflow/handoffs/` 及全部 Git Commit 历史中。
